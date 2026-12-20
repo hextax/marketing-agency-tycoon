@@ -1,0 +1,2445 @@
+<roblox version="4">
+  <Item class="Players" referent="0">
+    <Properties>
+      <string name="Name">Players</string>
+      <bool name="CharacterAutoLoads">true</bool>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="1">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="2">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[--!strict
+-- All game balance lives here. Tweak numbers freely; client and server both read this.
+
+local Config = {}
+
+Config.SaveKey = "MarketingAgencyTycoon_v1"
+Config.StartingCash = 50
+Config.IncomeTick = 1 -- seconds between passive income payouts
+Config.AutoSaveInterval = 120 -- seconds
+Config.DailyCooldown = 20 * 60 * 60 -- 20 hours
+
+-- Put your real game pass ID here after creating it on the Creator Dashboard (0 = disabled).
+Config.GamePasses = {
+	DoubleCash = 0,
+}
+
+-- Staff generate passive income. Each hire costs more than the last.
+Config.Staff = {
+	{ id = "Intern", name = "Intern", description = "Fetches coffee, posts flyers", baseCost = 25, income = 1, costGrowth = 1.15, max = 25, color = Color3.fromRGB(180, 180, 180) },
+	{ id = "Copywriter", name = "Copywriter", description = "Writes catchy slogans", baseCost = 300, income = 8, costGrowth = 1.15, max = 25, color = Color3.fromRGB(90, 160, 255) },
+	{ id = "Designer", name = "Graphic Designer", description = "Makes ads look amazing", baseCost = 2500, income = 45, costGrowth = 1.15, max = 25, color = Color3.fromRGB(255, 110, 180) },
+	{ id = "SocialManager", name = "Social Media Manager", description = "Grows followers daily", baseCost = 20000, income = 250, costGrowth = 1.15, max = 25, color = Color3.fromRGB(80, 220, 160) },
+	{ id = "AccountExec", name = "Account Executive", description = "Lands big contracts", baseCost = 175000, income = 1500, costGrowth = 1.15, max = 25, color = Color3.fromRGB(255, 200, 60) },
+	{ id = "CreativeDirector", name = "Creative Director", description = "Award-winning ideas", baseCost = 1500000, income = 9000, costGrowth = 1.15, max = 25, color = Color3.fromRGB(170, 100, 255) },
+}
+
+-- Ad channels multiply campaign rewards. The first one is free and always unlocked.
+Config.Channels = {
+	{ id = "Flyers", name = "Flyers", cost = 0, payMult = 1, repMult = 1, durationMult = 1 },
+	{ id = "Social", name = "Social Media", cost = 500, payMult = 2.5, repMult = 2, durationMult = 1.2 },
+	{ id = "Radio", name = "Radio", cost = 6000, payMult = 6, repMult = 3, durationMult = 1.5 },
+	{ id = "Billboard", name = "Billboards", cost = 40000, payMult = 15, repMult = 5, durationMult = 2 },
+	{ id = "TV", name = "TV Commercials", cost = 300000, payMult = 40, repMult = 8, durationMult = 2.5 },
+	{ id = "Viral", name = "Viral Stunt", cost = 2500000, payMult = 120, repMult = 15, durationMult = 3 },
+}
+
+-- Clients unlock with reputation. Campaigns pay cash + reputation, then the client rests (cooldown).
+Config.Clients = {
+	{ id = "Bakery", name = "Corner Bakery", repRequired = 0, basePay = 20, baseRep = 2, duration = 8, cooldown = 4 },
+	{ id = "Gym", name = "Neighborhood Gym", repRequired = 15, basePay = 70, baseRep = 3, duration = 12, cooldown = 6 },
+	{ id = "PetSpa", name = "Pet Grooming Spa", repRequired = 50, basePay = 250, baseRep = 5, duration = 15, cooldown = 8 },
+	{ id = "Sneakers", name = "Sneaker Startup", repRequired = 150, basePay = 900, baseRep = 8, duration = 20, cooldown = 10 },
+	{ id = "Pizza", name = "Pizza Chain", repRequired = 400, basePay = 3500, baseRep = 12, duration = 25, cooldown = 12 },
+	{ id = "App", name = "Mobile App Studio", repRequired = 1000, basePay = 14000, baseRep = 20, duration = 30, cooldown = 15 },
+	{ id = "Energy", name = "Energy Drink Brand", repRequired = 2500, basePay = 60000, baseRep = 35, duration = 40, cooldown = 20 },
+	{ id = "EV", name = "Electric Car Maker", repRequired = 7000, basePay = 250000, baseRep = 60, duration = 50, cooldown = 25 },
+	{ id = "Movie", name = "Movie Studio", repRequired = 20000, basePay = 1100000, baseRep = 100, duration = 60, cooldown = 30 },
+	{ id = "TechGiant", name = "Global Tech Giant", repRequired = 27000, basePay = 5500000, baseRep = 180, duration = 75, cooldown = 40 },
+}
+
+-- Office tiers: more simultaneous campaigns + an income multiplier. Tier 1 is the starting office.
+Config.Office = {
+	{ name = "Garage", cost = 0, slots = 1, incomeMult = 1, color = Color3.fromRGB(120, 110, 100) },
+	{ name = "Small Office", cost = 1500, slots = 2, incomeMult = 1.1, color = Color3.fromRGB(150, 160, 170) },
+	{ name = "Downtown Suite", cost = 30000, slots = 3, incomeMult = 1.25, color = Color3.fromRGB(90, 130, 190) },
+	{ name = "Skyscraper Floor", cost = 500000, slots = 4, incomeMult = 1.5, color = Color3.fromRGB(60, 70, 90) },
+	{ name = "HQ Tower", cost = 8000000, slots = 5, incomeMult = 2, color = Color3.fromRGB(230, 190, 80) },
+}
+
+-- Random events: each player gets one every few minutes. All of them are good news.
+Config.Events = {
+	firstDelay = 90, -- seconds after joining before the first event
+	minInterval = 180, -- seconds between events (random in this range)
+	maxInterval = 360,
+	studioInterval = 25, -- when testing in Studio, events come this often
+	list = {
+		{ id = "Viral", name = "Gone Viral!", description = "Campaigns you launch now pay 3x", duration = 60, weight = 3, payMult = 3, color = Color3.fromRGB(255, 80, 120) },
+		{ id = "Rush", name = "Rush Hour", description = "Campaigns you launch now finish 2x faster", duration = 60, weight = 3, durationMult = 0.5, color = Color3.fromRGB(80, 170, 255) },
+		{ id = "Influencer", name = "Influencer Shoutout", description = "Staff income is doubled", duration = 45, weight = 3, incomeMult = 2, color = Color3.fromRGB(80, 210, 140) },
+		{ id = "Briefcase", name = "Mystery Client", description = "A golden briefcase appeared at your agency. Grab it!", duration = 30, weight = 2, color = Color3.fromRGB(255, 190, 40) },
+		{ id = "Award", name = "Ad Award Won!", description = "Instant reputation bonus", duration = 6, weight = 1, color = Color3.fromRGB(170, 110, 255) },
+	},
+}
+
+-- Sounds. The defaults are classic sounds built into every Roblox client, reused at
+-- different pitches. For better sounds, pick free ones in the Creator Store
+-- (Toolbox > Audio) and paste "rbxassetid://<id>" here. A sound that fails to load is
+-- simply skipped.
+local PING = "rbxasset://sounds/electronicpingshort.wav"
+local CLICK = "rbxasset://sounds/button.wav"
+local SWOOSH = "rbxasset://sounds/swoosh.wav"
+Config.Sounds = {
+	click = { id = CLICK, volume = 0.4, pitch = 1.2 },
+	purchase = { id = PING, volume = 0.6, pitch = 1.6 }, -- hired, unlocked, upgraded
+	error = { id = PING, volume = 0.5, pitch = 0.5 },
+	campaign = { id = PING, volume = 0.7, pitch = 1.25 }, -- campaign finished
+	bigReward = { id = PING, volume = 0.8, pitch = 2 }, -- briefcase, daily, award
+	event = { id = SWOOSH, volume = 0.8, pitch = 1 }, -- random event starts
+	rebirth = { id = SWOOSH, volume = 1, pitch = 0.6 },
+}
+
+Config.Leaderboard = {
+	storeName = "LifetimeEarnings_v1",
+	size = 50, -- entries fetched and shown in the menu
+	boardRows = 10, -- rows on the physical board in the world
+	refreshInterval = 60, -- seconds between global refreshes
+}
+
+Config.Rebirth = {
+	baseCost = 1000000000, -- cash needed for the first rebirth ($1B)
+	costGrowth = 4, -- each rebirth costs this many times more
+	bonusPerRebirth = 0.5, -- +50% to all earnings per rebirth
+}
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
+          <string name="Name">Economy</string>
+          <string name="Source"><![CDATA[-- Shared formulas so the client previews exactly what the server will award.
+
+local Config = require(script.Parent.Config)
+
+local Economy = {}
+
+function Economy.find(list: { any }, id: any): any
+	for _, entry in ipairs(list) do
+		if entry.id == id then
+			return entry
+		end
+	end
+	return nil
+end
+
+function Economy.staffCost(def: any, owned: number): number
+	return math.floor(def.baseCost * def.costGrowth ^ owned)
+end
+
+function Economy.office(tier: number): any
+	return Config.Office[math.clamp(tier, 1, #Config.Office)]
+end
+
+function Economy.rebirthMultiplier(rebirths: number): number
+	return 1 + rebirths * Config.Rebirth.bonusPerRebirth
+end
+
+function Economy.rebirthCost(rebirths: number): number
+	return math.floor(Config.Rebirth.baseCost * Config.Rebirth.costGrowth ^ rebirths)
+end
+
+-- Returns the event's definition while it is running, otherwise nil.
+function Economy.activeEvent(eventState: any, now: number): any
+	if eventState and eventState.endsAt > now then
+		return Economy.find(Config.Events.list, eventState.id)
+	end
+	return nil
+end
+
+function Economy.incomePerSecond(data: any, hasDouble: boolean, event: any?): number
+	local base = 0
+	for _, def in ipairs(Config.Staff) do
+		base += (data.staff[def.id] or 0) * def.income
+	end
+	local mult = Economy.rebirthMultiplier(data.rebirths) * Economy.office(data.officeTier).incomeMult
+	if hasDouble then
+		mult *= 2
+	end
+	if event and event.incomeMult then
+		mult *= event.incomeMult
+	end
+	return base * mult
+end
+
+function Economy.campaignReward(data: any, client: any, channel: any, hasDouble: boolean, event: any?): (number, number)
+	local mult = Economy.rebirthMultiplier(data.rebirths) * channel.payMult
+	if hasDouble then
+		mult *= 2
+	end
+	if event and event.payMult then
+		mult *= event.payMult
+	end
+	local pay = math.floor(client.basePay * mult)
+	local rep = math.max(1, math.floor(client.baseRep * channel.repMult))
+	return pay, rep
+end
+
+function Economy.campaignDuration(client: any, channel: any, event: any?): number
+	local duration = client.duration * channel.durationMult
+	if event and event.durationMult then
+		duration *= event.durationMult
+	end
+	return duration
+end
+
+function Economy.briefcaseReward(data: any): number
+	-- About 2 minutes of passive income, never less than $250.
+	return math.floor(math.max(250, Economy.incomePerSecond(data, false) * 120))
+end
+
+function Economy.awardReputation(data: any): number
+	return math.max(5, math.floor(data.reputation * 0.1))
+end
+
+function Economy.dailyReward(data: any): number
+	-- Worth about 3 minutes of passive income, never less than $100.
+	return math.floor(math.max(100, Economy.incomePerSecond(data, false) * 180))
+end
+
+return Economy
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Format</string>
+          <string name="Source"><![CDATA[--!strict
+local Format = {}
+
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
+
+function Format.number(n: number): string
+	n = math.floor(n)
+	if math.abs(n) < 1000 then
+		return tostring(n)
+	end
+	local i = 1
+	local v = n
+	while math.abs(v) >= 1000 and i < #SUFFIXES do
+		v /= 1000
+		i += 1
+	end
+	-- 999.996K would print as "1000.00K"; show it as "1.00M" instead.
+	if math.abs(v) >= 999.995 and i < #SUFFIXES then
+		v /= 1000
+		i += 1
+	end
+	return string.format("%.2f%s", v, SUFFIXES[i])
+end
+
+function Format.money(n: number): string
+	return "$" .. Format.number(n)
+end
+
+function Format.time(seconds: number): string
+	local total = math.max(0, math.ceil(seconds))
+	local h = total // 3600
+	local m = (total % 3600) // 60
+	local s = total % 60
+	if h > 0 then
+		return string.format("%dh %02dm", h, m)
+	elseif m > 0 then
+		return string.format("%dm %02ds", m, s)
+	end
+	return string.format("%ds", s)
+end
+
+return Format
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="6">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="7">
+      <Properties>
+        <string name="Name">Server</string>
+      </Properties>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">DataService</string>
+          <string name="Source"><![CDATA[-- Loads and saves player data with DataStores. If loading fails (e.g. Studio without
+-- API access), the player plays with fresh data and nothing is saved, so real saves
+-- are never overwritten by a blank profile.
+
+local DataStoreService = game:GetService("DataStoreService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local DataService = {}
+
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(Config.SaveKey)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[DataService] DataStores unavailable:", result)
+	end
+end
+
+type Profile = { data: any, canSave: boolean }
+local profiles: { [Player]: Profile } = {}
+
+local function deepCopy(t: any): any
+	if type(t) ~= "table" then
+		return t
+	end
+	local copy = {}
+	for k, v in pairs(t) do
+		copy[k] = deepCopy(v)
+	end
+	return copy
+end
+
+local function template(): any
+	return {
+		cash = Config.StartingCash,
+		reputation = 0,
+		rebirths = 0,
+		staff = {},
+		channels = { [Config.Channels[1].id] = true },
+		officeTier = 1,
+		lastDaily = 0,
+		totalEarned = 0,
+	}
+end
+
+-- Fill in any fields added in later updates without wiping existing progress.
+local function reconcile(data: any, defaults: any)
+	for k, v in pairs(defaults) do
+		if data[k] == nil then
+			data[k] = deepCopy(v)
+		elseif type(v) == "table" and type(data[k]) == "table" then
+			reconcile(data[k], v)
+		end
+	end
+end
+
+local function key(player: Player): string
+	return "player_" .. player.UserId
+end
+
+function DataService.load(player: Player): any
+	local data = nil
+	local loaded = false
+	if store then
+		for attempt = 1, 3 do
+			local ok, result = pcall(function()
+				return store:GetAsync(key(player))
+			end)
+			if ok then
+				data = result
+				loaded = true
+				break
+			end
+			warn(("[DataService] Load attempt %d failed for %s: %s"):format(attempt, player.Name, tostring(result)))
+			task.wait(attempt)
+		end
+	end
+	if type(data) ~= "table" then
+		data = template()
+	else
+		reconcile(data, template())
+	end
+	if not loaded then
+		warn("[DataService] Progress for " .. player.Name .. " will NOT be saved this session.")
+	end
+	profiles[player] = { data = data, canSave = loaded }
+	return data
+end
+
+function DataService.get(player: Player): any
+	local profile = profiles[player]
+	return profile and profile.data
+end
+
+function DataService.save(player: Player): boolean
+	local profile = profiles[player]
+	if not profile or not profile.canSave or not store then
+		return false
+	end
+	local ok, err = pcall(function()
+		store:UpdateAsync(key(player), function()
+			return profile.data
+		end)
+	end)
+	if not ok then
+		warn("[DataService] Save failed for " .. player.Name .. ": " .. tostring(err))
+	end
+	return ok
+end
+
+function DataService.release(player: Player)
+	DataService.save(player)
+	profiles[player] = nil
+end
+
+function DataService.players(): { Player }
+	local list = {}
+	for player in pairs(profiles) do
+		table.insert(list, player)
+	end
+	return list
+end
+
+return DataService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
+          <string name="Name">LeaderboardService</string>
+          <string name="Source"><![CDATA[-- Global leaderboard of lifetime earnings (totalEarned never resets, even on rebirth).
+-- Scores go to an OrderedDataStore shared by every server. Players in this server are
+-- merged in live, so their own score moves right away. Without DataStore access
+-- (Studio with API services off) it falls back to "this server only".
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local DataService = require(script.Parent.DataService)
+
+local LeaderboardService = {}
+
+export type Entry = { rank: number, userId: number, name: string, value: number }
+
+local SETTINGS = Config.Leaderboard
+
+local store: OrderedDataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetOrderedDataStore(SETTINGS.storeName)
+	end)
+	if ok then
+		store = result
+	end
+end
+
+local entries: { Entry } = {}
+local isGlobal = false
+local lastGlobalScores: { [number]: number }? = nil
+local nameCache: { [number]: string } = {}
+local remote: RemoteEvent
+local boardRows: { { frame: Frame, rank: TextLabel, name: TextLabel, value: TextLabel } } = {}
+local boardStatus: TextLabel
+
+-- OrderedDataStores only hold integers up to 2^53, but earnings can grow far past
+-- that after rebirths. Store log10(value + 1) with 12 decimal places instead; the order
+-- is the same and the value decodes with negligible error.
+local SCALE = 1e12
+local function encode(value: number): number
+	return math.floor(math.log10(math.max(value, 0) + 1) * SCALE)
+end
+local function decode(stored: number): number
+	return math.max(0, math.floor(10 ^ (stored / SCALE) - 1 + 0.5))
+end
+
+local function nameFor(userId: number): string
+	local player = Players:GetPlayerByUserId(userId)
+	if player then
+		nameCache[userId] = player.DisplayName
+		return player.DisplayName
+	end
+	local cached = nameCache[userId]
+	if cached then
+		return cached
+	end
+	local ok, name = pcall(function()
+		return Players:GetNameFromUserIdAsync(userId)
+	end)
+	local result = if ok and name then name else "Player"
+	nameCache[userId] = result
+	return result
+end
+
+function LeaderboardService.submit(player: Player)
+	local data = DataService.get(player)
+	if not store or not data or player.UserId <= 0 then
+		return
+	end
+	local ok, err = pcall(function()
+		store:SetAsync(tostring(player.UserId), encode(data.totalEarned))
+	end)
+	if not ok then
+		warn("[Leaderboard] Submit failed for " .. player.Name .. ": " .. tostring(err))
+	end
+end
+
+local function fetchGlobal(): { [number]: number }?
+	if not store then
+		return nil
+	end
+	local ok, result = pcall(function()
+		local pages = store:GetSortedAsync(false, SETTINGS.size)
+		return pages:GetCurrentPage()
+	end)
+	if not ok then
+		warn("[Leaderboard] Fetch failed: " .. tostring(result))
+		return nil
+	end
+	local scores = {}
+	for _, item in ipairs(result) do
+		local userId = tonumber(item.key)
+		if userId then
+			scores[userId] = decode(item.value)
+		end
+	end
+	return scores
+end
+
+-- Builds the ranked list from the global scores plus everyone in this server.
+local function rebuild(globalScores: { [number]: number }?)
+	local scores: { [number]: number } = {}
+	if globalScores then
+		for userId, value in pairs(globalScores) do
+			scores[userId] = value
+		end
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		local data = DataService.get(player)
+		if data then
+			scores[player.UserId] = math.max(scores[player.UserId] or 0, data.totalEarned)
+		end
+	end
+
+	local list: { Entry } = {}
+	for userId, value in pairs(scores) do
+		table.insert(list, { rank = 0, userId = userId, name = nameFor(userId), value = value })
+	end
+	table.sort(list, function(a, b)
+		return a.value > b.value
+	end)
+	while #list > SETTINGS.size do
+		table.remove(list)
+	end
+	for i, entry in ipairs(list) do
+		entry.rank = i
+	end
+	entries = list
+end
+
+local RANK_COLORS = {
+	Color3.fromRGB(255, 200, 40),
+	Color3.fromRGB(200, 205, 215),
+	Color3.fromRGB(215, 140, 80),
+}
+
+local function updateBoard()
+	for i, row in ipairs(boardRows) do
+		local entry = entries[i]
+		row.frame.Visible = entry ~= nil
+		if entry then
+			row.rank.Text = "#" .. entry.rank
+			row.rank.TextColor3 = RANK_COLORS[entry.rank] or Color3.new(1, 1, 1)
+			row.name.Text = entry.name
+			row.value.Text = Format.money(entry.value)
+		end
+	end
+	boardStatus.Text = if isGlobal then "All servers - updates every minute" else "This server only (no DataStore access)"
+end
+
+local function broadcast(target: Player?)
+	local payload = { entries = entries, global = isGlobal }
+	if target then
+		remote:FireClient(target, payload)
+	else
+		remote:FireAllClients(payload)
+	end
+end
+
+function LeaderboardService.refresh()
+	local globalScores = fetchGlobal()
+	isGlobal = globalScores ~= nil
+	lastGlobalScores = globalScores
+	rebuild(globalScores)
+	updateBoard()
+	broadcast()
+end
+
+local function buildBoard()
+	-- Stands near the middle of the map, between plots 1 and 2, facing the center.
+	local angle = math.rad(30)
+	local position = Vector3.new(math.cos(angle) * 48, 0, math.sin(angle) * 48)
+	local origin = CFrame.lookAt(position, Vector3.zero)
+
+	local model = Instance.new("Model")
+	model.Name = "GlobalLeaderboard"
+
+	local board = Instance.new("Part")
+	board.Name = "Board"
+	board.Anchored = true
+	board.Size = Vector3.new(20, 26, 1)
+	board.CFrame = origin * CFrame.new(0, 16, 0)
+	board.Color = Color3.fromRGB(24, 26, 34)
+	board.Parent = model
+	for _, x in ipairs({ -8, 8 }) do
+		local post = Instance.new("Part")
+		post.Anchored = true
+		post.Size = Vector3.new(1.2, 3, 1.2)
+		post.CFrame = origin * CFrame.new(x, 1.5, 0)
+		post.Color = Color3.fromRGB(24, 26, 34)
+		post.Parent = model
+	end
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
+	gui.LightInfluence = 0
+	gui.Parent = board
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.Parent = gui
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0, 20)
+	padding.PaddingLeft = UDim.new(0, 20)
+	padding.PaddingRight = UDim.new(0, 20)
+	padding.Parent = gui
+
+	local function text(props: { [string]: any }): TextLabel
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.Font = Enum.Font.GothamBold
+		l.TextScaled = true
+		l.TextColor3 = Color3.new(1, 1, 1)
+		for k, v in pairs(props) do
+			(l :: any)[k] = v
+		end
+		return l
+	end
+
+	text({ Size = UDim2.new(1, 0, 0, 70), Text = "TOP AGENCIES", Font = Enum.Font.GothamBlack, TextColor3 = Color3.fromRGB(255, 170, 40), LayoutOrder = 1, Parent = gui })
+	text({ Size = UDim2.new(1, 0, 0, 30), Text = "Lifetime earnings", TextColor3 = Color3.fromRGB(170, 175, 190), LayoutOrder = 2, Parent = gui })
+	boardStatus = text({ Size = UDim2.new(1, 0, 0, 22), Text = "", Font = Enum.Font.Gotham, TextColor3 = Color3.fromRGB(120, 125, 140), LayoutOrder = 999, Parent = gui })
+
+	for i = 1, SETTINGS.boardRows do
+		local frame = Instance.new("Frame")
+		frame.Size = UDim2.new(1, 0, 0, 48)
+		frame.BackgroundColor3 = if i % 2 == 0 then Color3.fromRGB(36, 39, 50) else Color3.fromRGB(44, 48, 62)
+		frame.LayoutOrder = 10 + i
+		frame.Visible = false
+		frame.Parent = gui
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = frame
+		local rank = text({ Size = UDim2.new(0.15, 0, 0.7, 0), Position = UDim2.new(0.02, 0, 0.15, 0), Parent = frame })
+		local name = text({ Size = UDim2.new(0.5, 0, 0.6, 0), Position = UDim2.new(0.19, 0, 0.2, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = frame })
+		local value = text({ Size = UDim2.new(0.3, 0, 0.6, 0), Position = UDim2.new(0.68, 0, 0.2, 0), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(70, 200, 110), Parent = frame })
+		table.insert(boardRows, { frame = frame, rank = rank, name = name, value = value })
+	end
+
+	model.Parent = workspace
+end
+
+function LeaderboardService.start(leaderboardEvent: RemoteEvent)
+	remote = leaderboardEvent
+	buildBoard()
+
+	Players.PlayerAdded:Connect(function(player)
+		-- Send the latest list as soon as the newcomer's data has loaded.
+		task.delay(5, function()
+			if player.Parent then
+				rebuild(lastGlobalScores) -- reuse the last global fetch, merge in live players
+				updateBoard()
+				broadcast(player)
+			end
+		end)
+	end)
+
+	task.spawn(function()
+		task.wait(3)
+		while true do
+			for _, player in ipairs(Players:GetPlayers()) do
+				task.spawn(LeaderboardService.submit, player)
+			end
+			task.wait(2)
+			LeaderboardService.refresh()
+			task.wait(SETTINGS.refreshInterval)
+		end
+	end)
+end
+
+return LeaderboardService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="10">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[-- Server entry point: player sessions, remotes, the income loop, and all purchases.
+-- Every action is validated here; the client only asks.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Economy = require(Shared.Economy)
+local Format = require(Shared.Format)
+local DataService = require(script.Parent.DataService)
+local PlotService = require(script.Parent.PlotService)
+local LeaderboardService = require(script.Parent.LeaderboardService)
+
+-- Remotes ---------------------------------------------------------------------
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+local StateEvent = Instance.new("RemoteEvent")
+StateEvent.Name = "State"
+StateEvent.Parent = remotes
+local NotifyEvent = Instance.new("RemoteEvent")
+NotifyEvent.Name = "Notify"
+NotifyEvent.Parent = remotes
+-- Tells the client to play a reward sound and show "+$X" popups.
+local RewardEvent = Instance.new("RemoteEvent")
+RewardEvent.Name = "Reward"
+RewardEvent.Parent = remotes
+local LeaderboardEvent = Instance.new("RemoteEvent")
+LeaderboardEvent.Name = "Leaderboard"
+LeaderboardEvent.Parent = remotes
+local ActionFunction = Instance.new("RemoteFunction")
+ActionFunction.Name = "Action"
+ActionFunction.Parent = remotes
+remotes.Parent = ReplicatedStorage
+
+PlotService.init()
+LeaderboardService.start(LeaderboardEvent)
+
+-- Sessions (in-memory state that is not saved) --------------------------------
+type Campaign = { clientId: string, channelId: string, startedAt: number, endsAt: number, pay: number, rep: number }
+type EventState = { id: string, startedAt: number, endsAt: number, detail: string? }
+type Session = {
+	campaigns: { Campaign },
+	cooldowns: { [string]: number },
+	double: boolean,
+	event: EventState?,
+	nextEventAt: number,
+}
+local sessions: { [Player]: Session } = {}
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function activeEvent(s: Session): any
+	return Economy.activeEvent(s.event, now())
+end
+
+local function eventInterval(): number
+	if RunService:IsStudio() then
+		return Config.Events.studioInterval
+	end
+	return math.random(Config.Events.minInterval, Config.Events.maxInterval)
+end
+
+local function addCash(data: any, amount: number)
+	data.cash += amount
+	data.totalEarned += amount
+end
+
+local function updateLeaderstats(player: Player, data: any)
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		(stats:FindFirstChild("Cash") :: StringValue).Value = Format.money(data.cash);
+		(stats:FindFirstChild("Rebirths") :: IntValue).Value = data.rebirths
+	end
+end
+
+local function reward(player: Player, kind: string, cash: number, rep: number?)
+	RewardEvent:FireClient(player, { kind = kind, cash = cash, rep = rep or 0 })
+end
+
+-- isTick marks the once-a-second update, so the client shows passive income once per tick.
+local function pushState(player: Player, isTick: boolean?)
+	local data = DataService.get(player)
+	local s = sessions[player]
+	if not data or not s then
+		return
+	end
+	updateLeaderstats(player, data)
+	StateEvent:FireClient(player, {
+		data = data,
+		campaigns = s.campaigns,
+		cooldowns = s.cooldowns,
+		double = s.double,
+		event = s.event,
+		income = Economy.incomePerSecond(data, s.double, activeEvent(s)),
+		tick = isTick == true,
+	})
+end
+
+-- Actions ---------------------------------------------------------------------
+local Actions = {}
+
+function Actions.BuyStaff(player: Player, data: any, _s: Session, staffId: any)
+	local def = Economy.find(Config.Staff, staffId)
+	if not def then
+		return false, "Unknown staff"
+	end
+	local owned = data.staff[def.id] or 0
+	if owned >= def.max then
+		return false, "You have the maximum " .. def.name .. "s"
+	end
+	local cost = Economy.staffCost(def, owned)
+	if data.cash < cost then
+		return false, "Not enough cash"
+	end
+	data.cash -= cost
+	data.staff[def.id] = owned + 1
+	PlotService.refresh(player, data)
+	return true, "Hired a " .. def.name .. "!"
+end
+
+function Actions.UnlockChannel(_player: Player, data: any, _s: Session, channelId: any)
+	local channel = Economy.find(Config.Channels, channelId)
+	if not channel then
+		return false, "Unknown channel"
+	end
+	if data.channels[channel.id] then
+		return false, "Already unlocked"
+	end
+	if data.cash < channel.cost then
+		return false, "Not enough cash"
+	end
+	data.cash -= channel.cost
+	data.channels[channel.id] = true
+	return true, channel.name .. " unlocked!"
+end
+
+function Actions.UpgradeOffice(player: Player, data: any, _s: Session)
+	local nextTier = Config.Office[data.officeTier + 1]
+	if not nextTier then
+		return false, "Your office is fully upgraded"
+	end
+	if data.cash < nextTier.cost then
+		return false, "Not enough cash"
+	end
+	data.cash -= nextTier.cost
+	data.officeTier += 1
+	PlotService.refresh(player, data)
+	return true, "Moved into the " .. nextTier.name .. "!"
+end
+
+function Actions.StartCampaign(_player: Player, data: any, s: Session, clientId: any, channelId: any)
+	local client = Economy.find(Config.Clients, clientId)
+	local channel = Economy.find(Config.Channels, channelId)
+	if not client or not channel then
+		return false, "Invalid campaign"
+	end
+	if data.reputation < client.repRequired then
+		return false, "You need more reputation"
+	end
+	if not data.channels[channel.id] then
+		return false, "That channel is locked"
+	end
+	if #s.campaigns >= Economy.office(data.officeTier).slots then
+		return false, "All campaign slots busy. Upgrade your office!"
+	end
+	local t = now()
+	if (s.cooldowns[client.id] or 0) > t then
+		return false, client.name .. " needs a break"
+	end
+	for _, c in ipairs(s.campaigns) do
+		if c.clientId == client.id then
+			return false, "Already running for " .. client.name
+		end
+	end
+	local event = activeEvent(s)
+	local pay, rep = Economy.campaignReward(data, client, channel, s.double, event)
+	table.insert(s.campaigns, {
+		clientId = client.id,
+		channelId = channel.id,
+		startedAt = t,
+		endsAt = t + Economy.campaignDuration(client, channel, event),
+		pay = pay,
+		rep = rep,
+	})
+	return true, nil
+end
+
+function Actions.Rebirth(player: Player, data: any, s: Session)
+	local cost = Economy.rebirthCost(data.rebirths)
+	if data.cash < cost then
+		return false, "You need " .. Format.money(cost) .. " to rebirth"
+	end
+	data.rebirths += 1
+	data.cash = Config.StartingCash
+	data.reputation = 0
+	data.staff = {}
+	data.channels = { [Config.Channels[1].id] = true }
+	data.officeTier = 1
+	s.campaigns = {}
+	s.cooldowns = {}
+	PlotService.refresh(player, data)
+	return true, ("Rebirth complete! Earnings are now x%.1f"):format(Economy.rebirthMultiplier(data.rebirths))
+end
+
+function Actions.ClaimDaily(player: Player, data: any, _s: Session)
+	local t = now()
+	local remaining = data.lastDaily + Config.DailyCooldown - t
+	if remaining > 0 then
+		return false, "Next daily reward in " .. Format.time(remaining)
+	end
+	local amount = Economy.dailyReward(data)
+	addCash(data, amount)
+	data.lastDaily = t
+	reward(player, "daily", amount)
+	return true, "Daily reward: +" .. Format.money(amount)
+end
+
+ActionFunction.OnServerInvoke = function(player: Player, name: any, ...: any)
+	if type(name) ~= "string" then
+		return false, nil
+	end
+	local handler = (Actions :: any)[name]
+	local data = DataService.get(player)
+	local s = sessions[player]
+	if not handler or not data or not s then
+		return false, "Still loading..."
+	end
+	local ok, success, message = pcall(handler, player, data, s, ...)
+	if not ok then
+		warn("[Action] " .. name .. " failed: " .. tostring(success))
+		return false, "Something went wrong"
+	end
+	pushState(player)
+	return success, message
+end
+
+-- Players ---------------------------------------------------------------------
+local function onPlayerAdded(player: Player)
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	local cash = Instance.new("StringValue")
+	cash.Name = "Cash"
+	cash.Parent = stats
+	local rebirths = Instance.new("IntValue")
+	rebirths.Name = "Rebirths"
+	rebirths.Parent = stats
+	stats.Parent = player
+
+	local data = DataService.load(player)
+	if not player.Parent then
+		DataService.release(player) -- left while loading
+		return
+	end
+
+	local s: Session = {
+		campaigns = {},
+		cooldowns = {},
+		double = false,
+		event = nil,
+		nextEventAt = now() + (if RunService:IsStudio() then Config.Events.studioInterval else Config.Events.firstDelay),
+	}
+	local passId = Config.GamePasses.DoubleCash
+	if passId ~= 0 then
+		local ok, owns = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+		end)
+		s.double = ok and owns == true
+	end
+	sessions[player] = s
+
+	PlotService.assign(player)
+	PlotService.refresh(player, data)
+
+	local function onCharacter(character: Model)
+		local root = character:WaitForChild("HumanoidRootPart", 10)
+		local cf = PlotService.spawnCFrame(player)
+		if root and cf then
+			task.wait()
+			character:PivotTo(cf)
+		end
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+
+	pushState(player)
+end
+
+local function onPlayerRemoving(player: Player)
+	sessions[player] = nil
+	PlotService.release(player)
+	LeaderboardService.submit(player)
+	DataService.release(player)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(onPlayerRemoving)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayerAdded, player)
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+	if purchased and passId == Config.GamePasses.DoubleCash and sessions[player] then
+		sessions[player].double = true
+		NotifyEvent:FireClient(player, "2x Cash activated! Thank you!", "good")
+		pushState(player)
+	end
+end)
+
+-- Random events ---------------------------------------------------------------
+local function pickEvent(): any
+	local total = 0
+	for _, def in ipairs(Config.Events.list) do
+		total += def.weight
+	end
+	local roll = math.random() * total
+	for _, def in ipairs(Config.Events.list) do
+		roll -= def.weight
+		if roll <= 0 then
+			return def
+		end
+	end
+	return Config.Events.list[1]
+end
+
+local function startEvent(player: Player, data: any, s: Session)
+	local def = pickEvent()
+	local t = now()
+	local eventState: EventState = { id = def.id, startedAt = t, endsAt = t + def.duration, detail = nil }
+
+	if def.id == "Award" then
+		local rep = Economy.awardReputation(data)
+		data.reputation += rep
+		reward(player, "award", 0, rep)
+		eventState.detail = ("+%s reputation"):format(Format.number(rep))
+	elseif def.id == "Briefcase" then
+		local amount = Economy.briefcaseReward(data)
+		eventState.detail = "Worth " .. Format.money(amount)
+		local spawned = PlotService.spawnBriefcase(player, function()
+			local current = DataService.get(player)
+			if not current or sessions[player] ~= s then
+				return
+			end
+			addCash(current, amount)
+			s.event = nil -- hide the banner
+			reward(player, "briefcase", amount)
+			NotifyEvent:FireClient(player, "Mystery client signed! +" .. Format.money(amount), "good")
+			pushState(player)
+		end)
+		if not spawned then
+			return
+		end
+	end
+
+	s.event = eventState -- the client shows a banner for it
+end
+
+local function updateEvents(player: Player, data: any, s: Session, t: number)
+	if s.event and t >= s.event.endsAt then
+		if s.event.id == "Briefcase" then
+			PlotService.removeBriefcase(player)
+		end
+		s.event = nil
+	end
+	if not s.event and t >= s.nextEventAt then
+		startEvent(player, data, s)
+		s.nextEventAt = t + eventInterval() + (if s.event then s.event.endsAt - t else 0)
+	end
+end
+
+-- Main loop: passive income + finishing campaigns ------------------------------
+task.spawn(function()
+	while true do
+		task.wait(Config.IncomeTick)
+		local t = now()
+		for player, s in pairs(sessions) do
+			local data = DataService.get(player)
+			if data then
+				updateEvents(player, data, s, t)
+				local income = Economy.incomePerSecond(data, s.double, activeEvent(s)) * Config.IncomeTick
+				if income > 0 then
+					addCash(data, income)
+				end
+				for i = #s.campaigns, 1, -1 do
+					local c = s.campaigns[i]
+					if t >= c.endsAt then
+						table.remove(s.campaigns, i)
+						addCash(data, c.pay)
+						data.reputation += c.rep
+						local client = Economy.find(Config.Clients, c.clientId)
+						s.cooldowns[c.clientId] = t + client.cooldown
+						reward(player, "campaign", c.pay, c.rep)
+						NotifyEvent:FireClient(
+							player,
+							("%s campaign done! +%s  +%d rep"):format(client.name, Format.money(c.pay), c.rep),
+							"good"
+						)
+					end
+				end
+				pushState(player, true)
+			end
+		end
+	end
+end)
+
+-- Saving ----------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(Config.AutoSaveInterval)
+		for _, player in ipairs(DataService.players()) do
+			task.spawn(DataService.save, player)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	if RunService:IsStudio() then
+		return
+	end
+	local pending = 0
+	for _, player in ipairs(DataService.players()) do
+		pending += 1
+		task.spawn(function()
+			DataService.save(player)
+			pending -= 1
+		end)
+	end
+	local deadline = os.clock() + 25
+	while pending > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
+end)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">PlotService</string>
+          <string name="Source"><![CDATA[-- Builds the world and each player's agency plot from code, so the place needs no
+-- hand-built map to run. Swap the placeholder parts for real models later.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Economy = require(ReplicatedStorage.Shared.Economy)
+
+local PlotService = {}
+
+local PLOT_COUNT = 6 -- set the place's Max Players to this number
+local PLOT_SIZE = 70
+local RADIUS = 110
+local DESKS_SHOWN_PER_ROW = 10
+
+type Plot = {
+	model: Model,
+	base: BasePart,
+	signLabel: TextLabel,
+	furniture: Folder,
+	origin: CFrame,
+	owner: Player?,
+	briefcase: BasePart?,
+}
+
+local plots: { Plot } = {}
+
+local function part(props: { [string]: any }, parent: Instance): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in pairs(props) do
+		(p :: any)[k] = v
+	end
+	p.Parent = parent
+	return p
+end
+
+local function plotFor(player: Player): Plot?
+	for _, plot in ipairs(plots) do
+		if plot.owner == player then
+			return plot
+		end
+	end
+	return nil
+end
+
+function PlotService.init()
+	if not workspace:FindFirstChild("Ground") then
+		part({
+			Name = "Ground",
+			Size = Vector3.new(600, 2, 600),
+			CFrame = CFrame.new(0, -1, 0),
+			Color = Color3.fromRGB(90, 160, 80),
+			Material = Enum.Material.Grass,
+		}, workspace)
+	end
+	if not workspace:FindFirstChildWhichIsA("SpawnLocation") then
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Anchored = true
+		spawn.Size = Vector3.new(12, 1, 12)
+		spawn.CFrame = CFrame.new(0, 0.5, 0)
+		spawn.Color = Color3.fromRGB(255, 170, 40)
+		spawn.Duration = 0
+		spawn.Parent = workspace
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "Plots"
+	folder.Parent = workspace
+
+	for i = 1, PLOT_COUNT do
+		local angle = (i - 1) / PLOT_COUNT * math.pi * 2
+		local position = Vector3.new(math.cos(angle) * RADIUS, 0, math.sin(angle) * RADIUS)
+		-- LookVector points at the map center: that edge is the plot's front.
+		local origin = CFrame.lookAt(position, Vector3.zero)
+
+		local model = Instance.new("Model")
+		model.Name = "Plot" .. i
+
+		local base = part({
+			Name = "Base",
+			Size = Vector3.new(PLOT_SIZE, 1, PLOT_SIZE),
+			CFrame = origin * CFrame.new(0, 0.5, 0),
+			Color = Config.Office[1].color,
+			Material = Enum.Material.SmoothPlastic,
+		}, model)
+
+		local sign = part({
+			Name = "Sign",
+			Size = Vector3.new(24, 7, 1),
+			CFrame = origin * CFrame.new(0, 8, -(PLOT_SIZE / 2 + 2)),
+			Color = Color3.fromRGB(30, 32, 40),
+		}, model)
+		for _, x in ipairs({ -10, 10 }) do
+			part({
+				Name = "SignPost",
+				Size = Vector3.new(1, 5, 1),
+				CFrame = origin * CFrame.new(x, 2.5, -(PLOT_SIZE / 2 + 2)),
+				Color = Color3.fromRGB(30, 32, 40),
+			}, model)
+		end
+
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = Enum.NormalId.Front
+		surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		surface.PixelsPerStud = 40
+		surface.Parent = sign
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = Color3.fromRGB(255, 170, 40)
+		label.Text = "Available Agency"
+		label.Parent = surface
+
+		local furniture = Instance.new("Folder")
+		furniture.Name = "Furniture"
+		furniture.Parent = model
+
+		model.PrimaryPart = base
+		model.Parent = folder
+
+		table.insert(plots, {
+			model = model,
+			base = base,
+			signLabel = label,
+			furniture = furniture,
+			origin = origin,
+			owner = nil,
+			briefcase = nil,
+		})
+	end
+end
+
+function PlotService.assign(player: Player): boolean
+	for _, plot in ipairs(plots) do
+		if plot.owner == nil then
+			plot.owner = player
+			plot.signLabel.Text = player.DisplayName .. "'s Agency"
+			return true
+		end
+	end
+	warn("[PlotService] No free plot for " .. player.Name .. ". Set Max Players to " .. PLOT_COUNT .. ".")
+	return false
+end
+
+function PlotService.removeBriefcase(player: Player)
+	local plot = plotFor(player)
+	if plot and plot.briefcase then
+		plot.briefcase:Destroy()
+		plot.briefcase = nil
+	end
+end
+
+-- Spawns a spinning golden briefcase in the open front area of the plot.
+-- onCollect runs once, when the plot's owner touches it.
+function PlotService.spawnBriefcase(player: Player, onCollect: () -> ()): boolean
+	local plot = plotFor(player)
+	if not plot then
+		return false
+	end
+	PlotService.removeBriefcase(player)
+
+	local x = math.random(-28, 28)
+	local z = math.random(-31, -25)
+	local base = plot.origin * CFrame.new(x, 3.5, z)
+	local case = part({
+		Name = "Briefcase",
+		Size = Vector3.new(3, 2.2, 1),
+		CFrame = base,
+		Color = Color3.fromRGB(255, 190, 40),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	}, plot.model)
+	plot.briefcase = case
+
+	local light = Instance.new("PointLight")
+	light.Color = case.Color
+	light.Range = 14
+	light.Brightness = 3
+	light.Parent = case
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.fromOffset(160, 40)
+	billboard.StudsOffset = Vector3.new(0, 3, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Parent = case
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.GothamBlack
+	text.TextScaled = true
+	text.TextColor3 = Color3.fromRGB(255, 220, 90)
+	text.TextStrokeTransparency = 0
+	text.Text = "GRAB ME!"
+	text.Parent = billboard
+
+	local collected = false
+	case.Touched:Connect(function(hit)
+		if collected or not player.Character or not hit:IsDescendantOf(player.Character) then
+			return
+		end
+		collected = true
+		PlotService.removeBriefcase(player)
+		onCollect()
+	end)
+
+	task.spawn(function()
+		local angle = 0
+		while case.Parent do
+			angle += math.rad(4)
+			case.CFrame = base * CFrame.new(0, math.sin(angle * 2) * 0.5, 0) * CFrame.Angles(0, angle, 0)
+			task.wait(1 / 30)
+		end
+	end)
+	return true
+end
+
+function PlotService.release(player: Player)
+	PlotService.removeBriefcase(player)
+	local plot = plotFor(player)
+	if plot then
+		plot.owner = nil
+		plot.furniture:ClearAllChildren()
+		plot.base.Color = Config.Office[1].color
+		plot.signLabel.Text = "Available Agency"
+	end
+end
+
+function PlotService.spawnCFrame(player: Player): CFrame?
+	local plot = plotFor(player)
+	if not plot then
+		return nil
+	end
+	-- Stand at the front edge, facing into the office.
+	return plot.origin * CFrame.new(0, 4, -(PLOT_SIZE / 2 - 4)) * CFrame.Angles(0, math.pi, 0)
+end
+
+local function buildDesk(parent: Instance, cf: CFrame, color: Color3)
+	local desk = Instance.new("Model")
+	desk.Name = "Desk"
+	part({ Name = "Top", Size = Vector3.new(4, 2.6, 2.4), CFrame = cf * CFrame.new(0, 2.3, 0), Color = Color3.fromRGB(235, 235, 240) }, desk)
+	part({ Name = "Monitor", Size = Vector3.new(2.6, 1.6, 0.3), CFrame = cf * CFrame.new(0, 4.4, 0.7), Color = Color3.fromRGB(25, 25, 30) }, desk)
+	part({ Name = "Screen", Size = Vector3.new(2.3, 1.3, 0.05), CFrame = cf * CFrame.new(0, 4.4, 0.52), Color = color, Material = Enum.Material.Neon }, desk)
+	part({ Name = "Chair", Size = Vector3.new(1.8, 2.2, 1.8), CFrame = cf * CFrame.new(0, 2.1, -2.2), Color = color }, desk)
+	desk.Parent = parent
+end
+
+function PlotService.refresh(player: Player, data: any)
+	local plot = plotFor(player)
+	if not plot then
+		return
+	end
+	local office = Economy.office(data.officeTier)
+	plot.base.Color = office.color
+	plot.furniture:ClearAllChildren()
+
+	-- Walls grow taller with each office upgrade. The front stays open.
+	local height = 4 + data.officeTier * 3
+	local half = PLOT_SIZE / 2
+	local wallColor = Color3.fromRGB(245, 245, 250)
+	part({ Name = "BackWall", Size = Vector3.new(PLOT_SIZE, height, 1), CFrame = plot.origin * CFrame.new(0, 1 + height / 2, half - 0.5), Color = wallColor, Transparency = 0.2 }, plot.furniture)
+	part({ Name = "LeftWall", Size = Vector3.new(1, height, PLOT_SIZE), CFrame = plot.origin * CFrame.new(-half + 0.5, 1 + height / 2, 0), Color = wallColor, Transparency = 0.2 }, plot.furniture)
+	part({ Name = "RightWall", Size = Vector3.new(1, height, PLOT_SIZE), CFrame = plot.origin * CFrame.new(half - 0.5, 1 + height / 2, 0), Color = wallColor, Transparency = 0.2 }, plot.furniture)
+
+	-- One row of desks per staff type.
+	for row, def in ipairs(Config.Staff) do
+		local count = math.min(data.staff[def.id] or 0, DESKS_SHOWN_PER_ROW)
+		local z = -20 + (row - 1) * 9
+		for col = 1, count do
+			local x = -27 + (col - 1) * 6
+			-- Desks face the front so the player sees the monitors' backs and the chairs.
+			buildDesk(plot.furniture, plot.origin * CFrame.new(x, 0, z) * CFrame.Angles(0, math.pi, 0), def.color)
+		end
+	end
+end
+
+return PlotService
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="12">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="13">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="14">
+        <Properties>
+          <string name="Name">Client</string>
+        </Properties>
+        <Item class="LocalScript" referent="15">
+          <Properties>
+            <string name="Name">UI</string>
+            <string name="Source"><![CDATA[-- All player-facing UI, built from code. Shows stats, shop tabs, active campaigns and toasts.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
+local ContentProvider = game:GetService("ContentProvider")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Economy = require(Shared:WaitForChild("Economy"))
+local Format = require(Shared:WaitForChild("Format"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local StateEvent = Remotes:WaitForChild("State") :: RemoteEvent
+local NotifyEvent = Remotes:WaitForChild("Notify") :: RemoteEvent
+local Action = Remotes:WaitForChild("Action") :: RemoteFunction
+local LeaderboardEvent = Remotes:WaitForChild("Leaderboard") :: RemoteEvent
+local RewardEvent = Remotes:WaitForChild("Reward") :: RemoteEvent
+
+local player = Players.LocalPlayer
+
+local COLORS = {
+	bg = Color3.fromRGB(24, 26, 34),
+	panel = Color3.fromRGB(32, 35, 46),
+	row = Color3.fromRGB(44, 48, 62),
+	accent = Color3.fromRGB(255, 160, 30),
+	good = Color3.fromRGB(70, 200, 110),
+	bad = Color3.fromRGB(230, 80, 80),
+	blue = Color3.fromRGB(80, 150, 255),
+	purple = Color3.fromRGB(160, 100, 255),
+	disabled = Color3.fromRGB(80, 84, 96),
+	text = Color3.fromRGB(255, 255, 255),
+	muted = Color3.fromRGB(170, 175, 190),
+}
+
+local state: any = nil
+local leaderboard: any = nil -- { entries = { {rank, userId, name, value} }, global = bool }
+local selectedChannel = Config.Channels[1].id
+local currentTab: string? = nil
+local rowUpdaters: { (any) -> () } = {}
+
+-- Sounds ----------------------------------------------------------------------
+local soundOn = true
+local soundTemplates: { [string]: Sound } = {}
+for name, def in pairs(Config.Sounds) do
+	local sound = Instance.new("Sound")
+	sound.Name = name
+	sound.SoundId = def.id
+	sound.Volume = def.volume
+	sound.PlaybackSpeed = def.pitch
+	soundTemplates[name] = sound
+end
+task.spawn(function()
+	local list = {}
+	for _, sound in pairs(soundTemplates) do
+		table.insert(list, sound)
+	end
+	pcall(function()
+		ContentProvider:PreloadAsync(list)
+	end)
+end)
+
+local function play(name: string)
+	local template = soundTemplates[name]
+	if not soundOn or not template or template.Volume <= 0 then
+		return
+	end
+	-- A fresh copy per play, so quick repeats overlap instead of cutting each other off.
+	local sound = template:Clone()
+	sound.Parent = SoundService
+	sound:Play()
+	sound.Ended:Once(function()
+		sound:Destroy()
+	end)
+	task.delay(5, function()
+		sound:Destroy()
+	end)
+end
+
+-- Helpers ---------------------------------------------------------------------
+local function make(className: string, props: { [string]: any }?, children: { Instance }?): any
+	local inst = Instance.new(className)
+	local parent = nil
+	for k, v in pairs(props or {}) do
+		if k == "Parent" then
+			parent = v
+		else
+			(inst :: any)[k] = v
+		end
+	end
+	for _, child in ipairs(children or {}) do
+		child.Parent = inst
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local function corner(radius: number?): UICorner
+	return make("UICorner", { CornerRadius = UDim.new(0, radius or 8) })
+end
+
+local function padding(px: number): UIPadding
+	return make("UIPadding", {
+		PaddingTop = UDim.new(0, px),
+		PaddingBottom = UDim.new(0, px),
+		PaddingLeft = UDim.new(0, px),
+		PaddingRight = UDim.new(0, px),
+	})
+end
+
+local function label(props: { [string]: any }): TextLabel
+	local base = {
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		TextColor3 = COLORS.text,
+		TextSize = 16,
+	}
+	for k, v in pairs(props) do
+		base[k] = v
+	end
+	return make("TextLabel", base)
+end
+
+local function button(text: string, color: Color3, onClick: () -> ()): TextButton
+	local b = make("TextButton", {
+		Text = text,
+		BackgroundColor3 = color,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		AutoButtonColor = true,
+		Size = UDim2.new(0, 120, 0, 40),
+	}, { corner(8) })
+	b.Activated:Connect(function()
+		play("click")
+		onClick()
+	end)
+	return b
+end
+
+local function setButton(b: TextButton, text: string, enabled: boolean, color: Color3?)
+	b.Text = text
+	b.AutoButtonColor = enabled
+	b.BackgroundColor3 = if enabled then (color or COLORS.accent) else COLORS.disabled
+end
+
+-- Root GUI --------------------------------------------------------------------
+local gui = make("ScreenGui", {
+	Name = "TycoonUI",
+	ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = player:WaitForChild("PlayerGui"),
+})
+
+-- Shrink everything on small (phone) screens.
+local uiScale = make("UIScale", { Parent = gui })
+local function rescale()
+	local camera = workspace.CurrentCamera
+	if camera then
+		uiScale.Scale = math.clamp(camera.ViewportSize.Y / 720, 0.55, 1)
+	end
+end
+rescale()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(rescale)
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+end
+
+-- Toasts ----------------------------------------------------------------------
+local toastHolder = make("Frame", {
+	Size = UDim2.new(0, 420, 0, 200),
+	Position = UDim2.new(0.5, 0, 0, 140),
+	AnchorPoint = Vector2.new(0.5, 0),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	make("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+})
+
+local function toast(message: string, color: Color3?)
+	local t = label({
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundTransparency = 0.1,
+		BackgroundColor3 = color or COLORS.blue,
+		Text = message,
+		TextWrapped = true,
+		Parent = toastHolder,
+	})
+	corner(8).Parent = t
+	task.delay(3, function()
+		local tween = TweenService:Create(t, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 })
+		tween:Play()
+		tween.Completed:Wait()
+		t:Destroy()
+	end)
+	local items = toastHolder:GetChildren()
+	if #items > 5 then -- layout + 4 toasts
+		for _, child in ipairs(items) do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+				break
+			end
+		end
+	end
+end
+
+local busy = false
+local function doAction(name: string, ...: any)
+	if busy then
+		return
+	end
+	busy = true
+	local ok, success, message = pcall(Action.InvokeServer, Action, name, ...)
+	busy = false
+	if not ok then
+		play("error")
+		toast("Connection problem, try again", COLORS.bad)
+		return
+	end
+	if not success then
+		play("error")
+	elseif name == "Rebirth" then
+		play("rebirth")
+	elseif name ~= "StartCampaign" and name ~= "ClaimDaily" then
+		play("purchase") -- daily plays its reward sound instead
+	end
+	if message then
+		toast(message, if success then COLORS.good else COLORS.bad)
+	end
+end
+
+-- Top bar ---------------------------------------------------------------------
+local topBar = make("Frame", {
+	Size = UDim2.new(0, 640, 0, 48),
+	Position = UDim2.new(0.5, 0, 0, 8),
+	AnchorPoint = Vector2.new(0.5, 0),
+	BackgroundColor3 = COLORS.bg,
+	BackgroundTransparency = 0.1,
+	Parent = gui,
+}, {
+	corner(12),
+	make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 6),
+	}),
+})
+
+local function stat(color: Color3, width: number): TextLabel
+	return label({ Size = UDim2.new(0, width, 1, -8), TextColor3 = color, TextSize = 19, Text = "", Parent = topBar })
+end
+local cashLabel = stat(COLORS.good, 170)
+local cashScale = make("UIScale", { Parent = cashLabel })
+local displayedCash = 0 -- counts up smoothly toward the real amount
+local incomeLabel = stat(COLORS.accent, 150)
+local repLabel = stat(COLORS.blue, 150)
+local multLabel = stat(COLORS.purple, 140)
+
+-- Event banner ----------------------------------------------------------------
+local banner = make("Frame", {
+	Size = UDim2.new(0, 460, 0, 70),
+	Position = UDim2.new(0.5, 0, 0, 64),
+	AnchorPoint = Vector2.new(0.5, 0),
+	BackgroundColor3 = COLORS.bg,
+	Visible = false,
+	Parent = gui,
+}, { corner(12) })
+local bannerStroke = make("UIStroke", { Thickness = 3, Parent = banner })
+local bannerScale = make("UIScale", { Parent = banner })
+local bannerTitle = label({
+	Size = UDim2.new(1, -90, 0, 28),
+	Position = UDim2.new(0, 14, 0, 6),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 24,
+	Parent = banner,
+})
+local bannerText = label({
+	Size = UDim2.new(1, -28, 0, 18),
+	Position = UDim2.new(0, 14, 0, 34),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = Enum.Font.Gotham,
+	TextSize = 15,
+	TextColor3 = COLORS.muted,
+	Parent = banner,
+})
+local bannerTime = label({
+	Size = UDim2.new(0, 70, 0, 28),
+	Position = UDim2.new(1, -14, 0, 6),
+	AnchorPoint = Vector2.new(1, 0),
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextSize = 20,
+	Parent = banner,
+})
+local bannerTrack = make("Frame", {
+	Size = UDim2.new(1, -28, 0, 6),
+	Position = UDim2.new(0, 14, 1, -12),
+	BackgroundColor3 = COLORS.row,
+	Parent = banner,
+}, { corner(3) })
+local bannerBar = make("Frame", { Size = UDim2.fromScale(1, 1), Parent = bannerTrack }, { corner(3) })
+local shownEventKey: string? = nil
+
+local function updateBanner(st: any)
+	local ev = st and st.event
+	local def = ev and Economy.activeEvent(ev, workspace:GetServerTimeNow())
+	if not def then
+		banner.Visible = false
+		shownEventKey = nil
+		return
+	end
+	local key = ev.id .. tostring(ev.startedAt)
+	if key ~= shownEventKey then
+		shownEventKey = key
+		bannerTitle.Text = def.name
+		bannerText.Text = if ev.detail then def.description .. "  (" .. ev.detail .. ")" else def.description
+		bannerTitle.TextColor3 = def.color
+		bannerStroke.Color = def.color
+		bannerBar.BackgroundColor3 = def.color
+		banner.Visible = true
+		play("event")
+		bannerScale.Scale = 0.6
+		TweenService:Create(bannerScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+end
+
+-- Main panel ------------------------------------------------------------------
+local panel = make("Frame", {
+	Size = UDim2.new(0, 500, 0, 440),
+	Position = UDim2.new(0.5, 40, 0.5, 20),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = COLORS.panel,
+	Visible = false,
+	Parent = gui,
+}, { corner(14) })
+
+local panelTitle = label({
+	Size = UDim2.new(1, -70, 0, 44),
+	Position = UDim2.new(0, 16, 0, 6),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextSize = 24,
+	Font = Enum.Font.GothamBlack,
+	Parent = panel,
+})
+
+local closeButton = button("X", COLORS.bad, function() end)
+closeButton.Size = UDim2.new(0, 36, 0, 36)
+closeButton.Position = UDim2.new(1, -12, 0, 10)
+closeButton.AnchorPoint = Vector2.new(1, 0)
+closeButton.Parent = panel
+
+local list = make("ScrollingFrame", {
+	Size = UDim2.new(1, -16, 1, -64),
+	Position = UDim2.new(0, 8, 0, 56),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 6,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	Parent = panel,
+}, {
+	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	padding(4),
+})
+
+local function makeRow(height: number?): Frame
+	return make("Frame", {
+		Size = UDim2.new(1, -8, 0, height or 66),
+		BackgroundColor3 = COLORS.row,
+		Parent = list,
+	}, { corner(10) })
+end
+
+local function rowText(row: Frame): (TextLabel, TextLabel)
+	local title = label({
+		Position = UDim2.new(0, 12, 0, 8),
+		Size = UDim2.new(1, -160, 0, 22),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextSize = 17,
+		Parent = row,
+	})
+	local sub = label({
+		Position = UDim2.new(0, 12, 0, 31),
+		Size = UDim2.new(1, -160, 1, -36),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
+		TextColor3 = COLORS.muted,
+		Parent = row,
+	})
+	return title, sub
+end
+
+local function rowButton(row: Frame, onClick: () -> ()): TextButton
+	local b = button("", COLORS.accent, onClick)
+	b.Size = UDim2.new(0, 135, 0, 42)
+	b.Position = UDim2.new(1, -12, 0.5, 0)
+	b.AnchorPoint = Vector2.new(1, 0.5)
+	b.Parent = row
+	return b
+end
+
+-- Tabs ------------------------------------------------------------------------
+local tabs: { [string]: () -> () } = {}
+local refreshRows: () -> ()
+
+tabs.Staff = function()
+	for _, def in ipairs(Config.Staff) do
+		local row = makeRow()
+		local title, sub = rowText(row)
+		local b = rowButton(row, function()
+			doAction("BuyStaff", def.id)
+		end)
+		table.insert(rowUpdaters, function(st)
+			local owned = st.data.staff[def.id] or 0
+			title.Text = ("%s  x%d"):format(def.name, owned)
+			sub.Text = ("+%s/s each - %s"):format(Format.money(def.income), def.description)
+			if owned >= def.max then
+				setButton(b, "MAXED", false)
+			else
+				local cost = Economy.staffCost(def, owned)
+				setButton(b, "Hire " .. Format.money(cost), st.data.cash >= cost)
+			end
+		end)
+	end
+end
+
+tabs.Clients = function()
+	-- Channel picker
+	local picker = make("Frame", {
+		Size = UDim2.new(1, -8, 0, 96),
+		BackgroundColor3 = COLORS.bg,
+		LayoutOrder = -1,
+		Parent = list,
+	}, {
+		corner(10),
+		padding(8),
+		make("UIGridLayout", { CellSize = UDim2.new(0.333, -6, 0, 34), CellPadding = UDim2.new(0, 6, 0, 6) }),
+	})
+	for _, channel in ipairs(Config.Channels) do
+		local b = button(channel.name, COLORS.row, function()
+			if state and state.data.channels[channel.id] then
+				selectedChannel = channel.id
+				refreshRows()
+			else
+				toast("Unlock " .. channel.name .. " in the Channels tab", COLORS.bad)
+			end
+		end)
+		b.TextSize = 14
+		b.Parent = picker
+		table.insert(rowUpdaters, function(st)
+			if not st.data.channels[channel.id] then
+				setButton(b, "Locked: " .. channel.name, false)
+			elseif selectedChannel == channel.id then
+				setButton(b, "> " .. channel.name, true, COLORS.accent)
+			else
+				setButton(b, channel.name, true, COLORS.row)
+			end
+		end)
+	end
+
+	for _, client in ipairs(Config.Clients) do
+		local row = makeRow()
+		local title, sub = rowText(row)
+		title.Text = client.name
+		local b = rowButton(row, function()
+			doAction("StartCampaign", client.id, selectedChannel)
+		end)
+		table.insert(rowUpdaters, function(st)
+			local channel = Economy.find(Config.Channels, selectedChannel)
+			local event = Economy.activeEvent(st.event, workspace:GetServerTimeNow())
+			if st.data.reputation < client.repRequired then
+				sub.Text = ("Needs %s reputation"):format(Format.number(client.repRequired))
+				setButton(b, "Locked", false)
+				return
+			end
+			local pay, rep = Economy.campaignReward(st.data, client, channel, st.double, event)
+			local tag = ""
+			if event and event.payMult then
+				tag = ("  [%dx PAY]"):format(event.payMult)
+			elseif event and event.durationMult then
+				tag = "  [FAST]"
+			end
+			sub.Text = ("Pays %s  +%d rep  (%s) via %s%s"):format(
+				Format.money(pay),
+				rep,
+				Format.time(Economy.campaignDuration(client, channel, event)),
+				channel.name,
+				tag
+			)
+			local running = false
+			for _, c in ipairs(st.campaigns) do
+				if c.clientId == client.id then
+					running = true
+				end
+			end
+			local cooldown = (st.cooldowns[client.id] or 0) - workspace:GetServerTimeNow()
+			if running then
+				setButton(b, "Running...", false)
+			elseif cooldown > 0 then
+				setButton(b, "Rest " .. Format.time(cooldown), false)
+			else
+				local full = #st.campaigns >= Economy.office(st.data.officeTier).slots
+				setButton(b, if full then "Slots full" else "Launch", not full, COLORS.good)
+			end
+		end)
+	end
+end
+
+tabs.Channels = function()
+	for _, channel in ipairs(Config.Channels) do
+		local row = makeRow()
+		local title, sub = rowText(row)
+		title.Text = channel.name
+		sub.Text = ("x%s pay  x%s rep  x%s time"):format(
+			tostring(channel.payMult),
+			tostring(channel.repMult),
+			tostring(channel.durationMult)
+		)
+		local b = rowButton(row, function()
+			doAction("UnlockChannel", channel.id)
+		end)
+		table.insert(rowUpdaters, function(st)
+			if st.data.channels[channel.id] then
+				setButton(b, "Unlocked", false)
+				b.BackgroundColor3 = COLORS.good
+			else
+				setButton(b, "Unlock " .. Format.money(channel.cost), st.data.cash >= channel.cost)
+			end
+		end)
+	end
+end
+
+tabs.Office = function()
+	for tier, office in ipairs(Config.Office) do
+		local row = makeRow()
+		local title, sub = rowText(row)
+		title.Text = office.name
+		sub.Text = ("%d campaign slot%s  x%s staff income"):format(
+			office.slots,
+			if office.slots == 1 then "" else "s",
+			tostring(office.incomeMult)
+		)
+		local b = rowButton(row, function()
+			doAction("UpgradeOffice")
+		end)
+		table.insert(rowUpdaters, function(st)
+			local current = st.data.officeTier
+			if tier <= current then
+				setButton(b, if tier == current then "Current" else "Owned", false)
+				b.BackgroundColor3 = COLORS.good
+			elseif tier == current + 1 then
+				setButton(b, "Move " .. Format.money(office.cost), st.data.cash >= office.cost)
+			else
+				setButton(b, "Locked", false)
+			end
+		end)
+	end
+end
+
+tabs.Rebirth = function()
+	local row = makeRow(170)
+	local title, sub = rowText(row)
+	sub.Size = UDim2.new(1, -24, 0, 80)
+	title.Size = UDim2.new(1, -24, 0, 22)
+	local b = button("Rebirth", COLORS.purple, function()
+		doAction("Rebirth")
+	end)
+	b.Size = UDim2.new(1, -24, 0, 44)
+	b.Position = UDim2.new(0, 12, 1, -54)
+	b.Parent = row
+	table.insert(rowUpdaters, function(st)
+		local d = st.data
+		local cost = Economy.rebirthCost(d.rebirths)
+		title.Text = ("Rebirths: %d  (earnings x%.1f)"):format(d.rebirths, Economy.rebirthMultiplier(d.rebirths))
+		sub.Text = ("Sell your agency to a big company and start over with a permanent x%.1f boost to all earnings.\n"
+			.. "Resets cash, staff, channels, office and reputation.\nCost: %s"):format(
+			Economy.rebirthMultiplier(d.rebirths + 1),
+			Format.money(cost)
+		)
+		setButton(b, if d.cash >= cost then "Rebirth now!" else "Need " .. Format.money(cost), d.cash >= cost, COLORS.purple)
+	end)
+end
+
+tabs.Leaderboard = function()
+	local info = makeRow(44)
+	info.BackgroundColor3 = COLORS.bg
+	info.LayoutOrder = -1
+	local infoText = label({
+		Size = UDim2.new(1, -24, 1, 0),
+		Position = UDim2.new(0, 12, 0, 0),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
+		TextColor3 = COLORS.muted,
+		TextWrapped = true,
+		Parent = info,
+	})
+	if not leaderboard then
+		infoText.Text = "Loading the leaderboard..."
+		return
+	end
+	infoText.Text = if leaderboard.global
+		then "Lifetime earnings across all servers. Rebirths don't reset it."
+		else "Showing this server only (DataStores unavailable)."
+
+	local rankColors = { Color3.fromRGB(255, 200, 40), Color3.fromRGB(200, 205, 215), Color3.fromRGB(215, 140, 80) }
+	local foundSelf = false
+	for _, entry in ipairs(leaderboard.entries) do
+		local isSelf = entry.userId == player.UserId
+		foundSelf = foundSelf or isSelf
+		local row = makeRow(42)
+		row.LayoutOrder = entry.rank
+		if isSelf then
+			row.BackgroundColor3 = Color3.fromRGB(70, 60, 30)
+			make("UIStroke", { Color = COLORS.accent, Thickness = 2, Parent = row })
+		end
+		label({
+			Size = UDim2.new(0, 50, 1, 0),
+			Position = UDim2.new(0, 10, 0, 0),
+			Text = "#" .. entry.rank,
+			TextSize = 18,
+			TextColor3 = rankColors[entry.rank] or COLORS.text,
+			Parent = row,
+		})
+		label({
+			Size = UDim2.new(1, -220, 1, 0),
+			Position = UDim2.new(0, 66, 0, 0),
+			Text = entry.name .. (if isSelf then "  (you)" else ""),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Parent = row,
+		})
+		label({
+			Size = UDim2.new(0, 140, 1, 0),
+			Position = UDim2.new(1, -12, 0, 0),
+			AnchorPoint = Vector2.new(1, 0),
+			Text = Format.money(entry.value),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextColor3 = COLORS.good,
+			Parent = row,
+		})
+	end
+
+	-- Not in the top list yet: show the player's own total at the bottom.
+	if not foundSelf then
+		local row = makeRow(42)
+		row.LayoutOrder = 100000
+		row.BackgroundColor3 = Color3.fromRGB(70, 60, 30)
+		local text = label({
+			Size = UDim2.new(1, -24, 1, 0),
+			Position = UDim2.new(0, 12, 0, 0),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Parent = row,
+		})
+		table.insert(rowUpdaters, function(st)
+			text.Text = ("You: %s lifetime - keep going to make the top %d!"):format(
+				Format.money(st.data.totalEarned),
+				#leaderboard.entries
+			)
+		end)
+	end
+end
+
+refreshRows = function()
+	if state then
+		for _, update in ipairs(rowUpdaters) do
+			update(state)
+		end
+	end
+end
+
+local function closePanel()
+	currentTab = nil
+	panel.Visible = false
+end
+closeButton.Activated:Connect(closePanel)
+
+local TAB_TITLES = {
+	Staff = "Hire Staff",
+	Clients = "Clients & Campaigns",
+	Channels = "Ad Channels",
+	Office = "Office Upgrades",
+	Rebirth = "Rebirth",
+	Leaderboard = "Top Agencies",
+}
+
+local function renderTab(name: string)
+	currentTab = name
+	panelTitle.Text = TAB_TITLES[name]
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	rowUpdaters = {}
+	tabs[name]()
+	panel.Visible = true
+	refreshRows()
+end
+
+local function openTab(name: string)
+	if currentTab == name then
+		closePanel()
+		return
+	end
+	renderTab(name)
+	list.CanvasPosition = Vector2.zero
+end
+
+-- Sidebar ---------------------------------------------------------------------
+local sidebar = make("Frame", {
+	Size = UDim2.new(0, 150, 0, 540),
+	Position = UDim2.new(0, 12, 0.5, 0),
+	AnchorPoint = Vector2.new(0, 0.5),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+
+local function sideButton(text: string, color: Color3, onClick: () -> ()): TextButton
+	local b = button(text, color, onClick)
+	b.Size = UDim2.new(1, 0, 0, 46)
+	b.TextSize = 17
+	b.Parent = sidebar
+	return b
+end
+
+sideButton("Clients", COLORS.good, function()
+	openTab("Clients")
+end)
+sideButton("Staff", COLORS.blue, function()
+	openTab("Staff")
+end)
+sideButton("Channels", COLORS.accent, function()
+	openTab("Channels")
+end)
+sideButton("Office", Color3.fromRGB(90, 110, 140), function()
+	openTab("Office")
+end)
+sideButton("Rebirth", COLORS.purple, function()
+	openTab("Rebirth")
+end)
+sideButton("Top Agencies", Color3.fromRGB(40, 170, 190), function()
+	openTab("Leaderboard")
+end)
+local dailyButton = sideButton("Daily Reward", Color3.fromRGB(230, 90, 150), function()
+	doAction("ClaimDaily")
+end)
+local doubleButton = sideButton("2x Cash", Color3.fromRGB(240, 200, 40), function()
+	local passId = Config.GamePasses.DoubleCash
+	if passId == 0 then
+		toast("Game pass not set up yet (Config.GamePasses)", COLORS.bad)
+	elseif not (state and state.double) then
+		MarketplaceService:PromptGamePassPurchase(player, passId)
+	end
+end)
+doubleButton.TextColor3 = Color3.fromRGB(40, 30, 0)
+local soundButton: TextButton
+soundButton = sideButton("Sound: On", Color3.fromRGB(70, 75, 90), function()
+	soundOn = not soundOn
+	soundButton.Text = if soundOn then "Sound: On" else "Sound: Off"
+end)
+
+-- Campaign tracker ------------------------------------------------------------
+local tracker = make("Frame", {
+	Size = UDim2.new(0, 280, 0, 300),
+	Position = UDim2.new(1, -12, 1, -12),
+	AnchorPoint = Vector2.new(1, 1),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	make("UIListLayout", {
+		Padding = UDim.new(0, 6),
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+local trackerTitle = label({
+	Size = UDim2.new(1, 0, 0, 24),
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextStrokeTransparency = 0.5,
+	LayoutOrder = -1,
+	Parent = tracker,
+})
+
+type Entry = { frame: Frame, bar: Frame, time: TextLabel, startedAt: number, endsAt: number }
+local entries: { Entry } = {}
+
+local function rebuildTracker(st: any)
+	for _, e in ipairs(entries) do
+		e.frame:Destroy()
+	end
+	entries = {}
+	for i, c in ipairs(st.campaigns) do
+		local client = Economy.find(Config.Clients, c.clientId)
+		local channel = Economy.find(Config.Channels, c.channelId)
+		local frame = make("Frame", {
+			Size = UDim2.new(1, 0, 0, 52),
+			BackgroundColor3 = COLORS.bg,
+			BackgroundTransparency = 0.1,
+			LayoutOrder = i,
+			Parent = tracker,
+		}, { corner(8) })
+		label({
+			Size = UDim2.new(1, -16, 0, 20),
+			Position = UDim2.new(0, 8, 0, 4),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextSize = 14,
+			Text = ("%s (%s)  %s"):format(client.name, channel.name, Format.money(c.pay)),
+			Parent = frame,
+		})
+		local track = make("Frame", {
+			Size = UDim2.new(1, -70, 0, 12),
+			Position = UDim2.new(0, 8, 0, 30),
+			BackgroundColor3 = COLORS.row,
+			Parent = frame,
+		}, { corner(6) })
+		local bar = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = COLORS.good, Parent = track }, { corner(6) })
+		local time = label({
+			Size = UDim2.new(0, 56, 0, 20),
+			Position = UDim2.new(1, -8, 0, 26),
+			AnchorPoint = Vector2.new(1, 0),
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Parent = frame,
+		})
+		table.insert(entries, { frame = frame, bar = bar, time = time, startedAt = c.startedAt, endsAt = c.endsAt })
+	end
+	trackerTitle.Text = ("Campaigns %d/%d"):format(#st.campaigns, Economy.office(st.data.officeTier).slots)
+end
+
+-- Cash popups -----------------------------------------------------------------
+-- Small "+$X" under the cash counter (passive income, and rewards in big gold text).
+local function hudPopup(text: string, color: Color3, big: boolean)
+	local popup = label({
+		Size = UDim2.new(1, 40, 0, if big then 30 else 20),
+		Position = UDim2.new(0.5, math.random(-12, 12), 1, 4),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Text = text,
+		TextSize = if big then 24 else 15,
+		Font = if big then Enum.Font.GothamBlack else Enum.Font.GothamBold,
+		TextColor3 = color,
+		TextStrokeTransparency = 0.4,
+		ZIndex = 5,
+		Parent = cashLabel,
+	})
+	local duration = if big then 1.6 else 0.9
+	TweenService:Create(popup, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = popup.Position + UDim2.fromOffset(0, if big then 46 else 26),
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	task.delay(duration, function()
+		popup:Destroy()
+	end)
+end
+
+-- Big "+$X" floating up from the player's character, seen only by that player.
+local function worldPopup(text: string, color: Color3)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local billboard = make("BillboardGui", {
+		Adornee = root,
+		Size = UDim2.fromOffset(260, 56),
+		StudsOffset = Vector3.new(math.random(-10, 10) / 10, 3, 0),
+		AlwaysOnTop = true,
+		LightInfluence = 0,
+		ResetOnSpawn = false,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
+	local text_ = label({
+		Size = UDim2.fromScale(1, 1),
+		Text = text,
+		TextScaled = true,
+		Font = Enum.Font.GothamBlack,
+		TextColor3 = color,
+		TextStrokeTransparency = 0,
+		Parent = billboard,
+	})
+	local scale = make("UIScale", { Scale = 0.4, Parent = text_ })
+	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(billboard, TweenInfo.new(1.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		StudsOffset = billboard.StudsOffset + Vector3.new(0, 4, 0),
+	}):Play()
+	TweenService:Create(text_, TweenInfo.new(0.6, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 1), {
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	task.delay(1.7, function()
+		billboard:Destroy()
+	end)
+end
+
+local function bumpCash()
+	cashScale.Scale = 1.3
+	TweenService:Create(cashScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+
+RewardEvent.OnClientEvent:Connect(function(r)
+	play(if r.kind == "campaign" then "campaign" else "bigReward")
+	local gold = Color3.fromRGB(255, 210, 60)
+	if r.cash > 0 then
+		local text = "+" .. Format.money(r.cash)
+		hudPopup(text, gold, true)
+		worldPopup(text, if r.kind == "campaign" then COLORS.good else gold)
+		bumpCash()
+	end
+	if r.rep > 0 then
+		task.delay(if r.cash > 0 then 0.2 else 0, function()
+			worldPopup("+" .. Format.number(r.rep) .. " rep", COLORS.blue)
+		end)
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt: number)
+	local t = workspace:GetServerTimeNow()
+	if state then
+		local target = state.data.cash
+		if target < displayedCash or target - displayedCash < 1 then
+			displayedCash = target -- spending snaps down instantly
+		else
+			displayedCash += (target - displayedCash) * math.min(1, dt * 8)
+		end
+		cashLabel.Text = Format.money(displayedCash)
+	end
+	updateBanner(state)
+	if banner.Visible and state and state.event then
+		local ev = state.event
+		bannerBar.Size = UDim2.fromScale(math.clamp((ev.endsAt - t) / math.max(ev.endsAt - ev.startedAt, 0.01), 0, 1), 1)
+		bannerTime.Text = Format.time(ev.endsAt - t)
+	end
+	for _, e in ipairs(entries) do
+		local alpha = math.clamp((t - e.startedAt) / math.max(e.endsAt - e.startedAt, 0.01), 0, 1)
+		e.bar.Size = UDim2.fromScale(alpha, 1)
+		e.time.Text = Format.time(e.endsAt - t)
+	end
+end)
+
+-- State updates ---------------------------------------------------------------
+StateEvent.OnClientEvent:Connect(function(st)
+	state = st
+	local d = st.data
+	if st.tick and st.income >= 1 then
+		hudPopup("+" .. Format.money(st.income * Config.IncomeTick), Color3.fromRGB(150, 230, 170), false)
+	end
+	incomeLabel.Text = Format.money(st.income) .. "/s"
+	repLabel.Text = Format.number(d.reputation) .. " rep"
+	multLabel.Text = ("x%.1f boost"):format(Economy.rebirthMultiplier(d.rebirths) * (if st.double then 2 else 1))
+
+	local remaining = d.lastDaily + Config.DailyCooldown - workspace:GetServerTimeNow()
+	dailyButton.Text = if remaining > 0 then "Daily: " .. Format.time(remaining) else "Daily Reward!"
+	doubleButton.Text = if st.double then "2x Cash: ON" else "2x Cash"
+
+	-- If the selected channel got reset (rebirth), fall back to the free one.
+	if not d.channels[selectedChannel] then
+		selectedChannel = Config.Channels[1].id
+	end
+
+	rebuildTracker(st)
+	refreshRows()
+end)
+
+LeaderboardEvent.OnClientEvent:Connect(function(payload)
+	leaderboard = payload
+	if currentTab == "Leaderboard" then
+		local scroll = list.CanvasPosition
+		renderTab("Leaderboard") -- rebuild rows, keep the scroll position
+		list.CanvasPosition = scroll
+	end
+end)
+
+NotifyEvent.OnClientEvent:Connect(function(message: string, kind: string?)
+	toast(message, if kind == "good" then COLORS.good elseif kind == "bad" then COLORS.bad else COLORS.blue)
+end)
+
+-- First-time hint
+task.delay(2, function()
+	if state and state.data.totalEarned == 0 then
+		toast("Welcome! Open Clients and launch your first campaign.", COLORS.blue)
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
